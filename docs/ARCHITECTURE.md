@@ -252,7 +252,7 @@ app makes only three kinds of outbound request:
 | --- | --- | --- |
 | Lumerist starts and its last check is a day old or more (on by default), or the user presses *Check for updates* | `GET https://api.github.com/repos/ziago/Lumerist/releases?per_page=20` | Mac: `UpdateChecker`. Windows: `UpdateCheck` and `UpdateFeedClient` (Core), `UpdateChecker` (app) |
 | The user types an email in *Stay in touch* and presses **Keep me posted** | `POST https://galerist.photo/api/lumenkeys/subscribe` | `GaleristSubscriptionClient` |
-| The user presses **Update now** in the update window | `GET` of that release's files on GitHub: `SHA256SUMS`, `SHA256SUMS.sig`, the system's installer and its `.sha256` (`https://github.com/ziago/Lumerist/releases/download/<tag>/<name>`, redirected to GitHub's file hosts) | Mac: `MacUpdateInstaller`, `UpdateDownload`. Windows: `UpdatePreparation` (Core), `UpdateInstaller` (app) |
+| The user presses **Update now** in the update window | `GET` of that release's files on GitHub: `SHA256SUMS`, `SHA256SUMS.sig`, the system's installer, and its `.sha256` in releases that have one (`https://github.com/ziago/Lumerist/releases/download/<tag>/<name>`, redirected to GitHub's file hosts) | Mac: `MacUpdateInstaller`, `UpdateDownload`. Windows: `UpdatePreparation` (Core), `UpdateInstaller` (app) |
 
 The update check:
 

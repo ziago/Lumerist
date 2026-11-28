@@ -6,6 +6,12 @@ All notable changes to Lumerist are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Releases list only the packages, `SHA256SUMS` and `SHA256SUMS.sig`, under
+  a short "Which file do I download?" note. The `.sha256` file next to each
+  package is gone: `SHA256SUMS` has the same lines. 0.9.2's were removed
+  too.
+
 ## [0.9.2] — Import keys, keys that follow your keyboard and Lightroom's language, one-click updates and a security fix
 
 ### Highlights

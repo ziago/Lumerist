@@ -23,20 +23,20 @@ unless you prefer otherwise.
 ## Verifying a download
 
 Download Lumerist only from the
-[releases page](https://github.com/ziago/Lumerist/releases). Every file there
-has a `.sha256` file next to it.
+[releases page](https://github.com/ziago/Lumerist/releases). Each release
+has `SHA256SUMS`, the SHA-256 hashes of all its packages, and
+`SHA256SUMS.sig`, their signature with Lumerist's update key (releases before
+0.9.2 have a `.sha256` file next to each package instead).
 
 - **Mac:** the DMG and the app are signed with a Developer ID and notarized by
   Apple; macOS checks them when you open them.
 - **Windows:** the installer and the portable zip are **not code-signed yet**
   (signing will come in a later release), so Windows shows *Windows protected
   your PC* and *Unknown publisher* the first time. Compare the file's hash
-  with the published one before running it:
+  with its line in `SHA256SUMS` before running it:
   `Get-FileHash .\Lumerist-<version>-windows-x64-setup.exe` in PowerShell.
 
-From 0.9.2 every release also has `SHA256SUMS`, the hashes of all its
-packages, and `SHA256SUMS.sig`, their signature with Lumerist's update key.
-The key is kept off GitHub, and the app checks this signature before it
+The update key is kept off GitHub, and the app checks this signature before it
 updates itself (below). To check it by hand on a Mac, with the public key
 from `Shared/update-public-keys.json`:
 

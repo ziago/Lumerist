@@ -119,6 +119,21 @@ if (( highlights == 0 )); then
 elif (( highlights < 3 || highlights > 5 )); then
   warn "The $version Highlights have $highlights points; 3 to 5 read best in the update window."
 fi
+# Above the notes, which file to download. The update window reads only the
+# Highlights, so this block never reaches it.
+download_help="$(cat <<'EOF'
+### Which file do I download?
+- **Mac:** `Lumerist-VERSION.dmg`
+- **Windows:** `Lumerist-VERSION-windows-x64-setup.exe`, or
+  `Lumerist-VERSION-windows-arm64-setup.exe` on an ARM PC (*Settings → System →
+  About → System type* tells you which). The `.zip` files hold the same app
+  without an installer.
+- **Nothing else.** `SHA256SUMS` and `SHA256SUMS.sig` are what Lumerist uses to
+  check a new version before installing it, and *Source code* is for
+  developers.
+EOF
+)"
+{ print -r -- "${download_help//VERSION/$version}"; print; cat "$notes"; } > "$notes.new" && mv "$notes.new" "$notes"
 
 if (( ! dry_run )); then
   gh auth status >/dev/null 2>&1 || fail "gh is not logged in (run: gh auth login)."
@@ -194,6 +209,9 @@ if (( ${#windows_assets} )); then
   ( cd "$windows" && shasum -a 256 -c -- *.sha256 >/dev/null ) || fail "A Windows package does not match its checksum."
   step "Windows packages: ${#windows_assets} files, checksums verified"
 fi
+# CI's .sha256 files only check the download above. SHA256SUMS has the same
+# lines, so a release publishes the packages without them.
+windows_packages=("${(@)windows_assets:#*.sha256}")
 
 # --- Build ------------------------------------------------------------------
 rm -rf "$app" "$zip" "$dmg" "$dmg.sha256"
@@ -257,14 +275,12 @@ else
   spctl --assess --type open --context context:primary-signature --verbose "$dmg"
 fi
 
-( cd "$out" && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256" )
-
 # --- Signed checksums ---------------------------------------------------------
 # The app's updater installs only a file listed in SHA256SUMS whose signature,
 # SHA256SUMS.sig, matches a public key built into the app. SHA256SUMS: one line
-# per published package ("<sha256>  <name>", sorted by name, LF), the .sha256
-# files left out. SHA256SUMS.sig: the base64 of the DER ECDSA P-256 / SHA-256
-# signature of SHA256SUMS' exact bytes. The private key (base64 of a PKCS#8
+# per published package ("<sha256>  <name>", sorted by name, LF); releases
+# have no per-package .sha256 files. SHA256SUMS.sig: the base64 of the DER
+# ECDSA P-256 / SHA-256 signature of SHA256SUMS' exact bytes. The private key (base64 of a PKCS#8
 # PEM) stays in this Mac's Keychain, generic password "lumerist-update-signing":
 # it never reaches CI, the repository or the disk. The public keys the app
 # trusts (any one of them may sign) are in Shared/update-public-keys.json, the
@@ -282,7 +298,7 @@ done
 sums="$out/SHA256SUMS"
 sums_signature="$out/SHA256SUMS.sig"
 rm -f "$sums" "$sums_signature"
-summed=("$dmg" "${(@)windows_assets:#*.sha256}")
+summed=("$dmg" "${windows_packages[@]}")
 for file in "${summed[@]}"; do
   print -r -- "$(shasum -a 256 < "$file" | cut -d ' ' -f 1)  ${file:t}"
 done | LC_ALL=C sort -k 2 > "$sums"
@@ -317,15 +333,15 @@ release_flags=(--title "Lumerist $version" --notes-file "$notes" --repo "$repo")
 (( prerelease )) && release_flags+=(--prerelease)
 if (( dry_run )); then
   step "Dry run complete. A real run would publish:"
-  print "  gh release create $tag ${(q)dmg} ${(q)dmg}.sha256 ${(q)windows_assets[@]} ${(q)update_assets[@]} ${release_flags[*]}"
+  print "  gh release create $tag ${(q)dmg} ${(q)windows_packages[@]} ${(q)update_assets[@]} ${release_flags[*]}"
 else
   # Created as a draft on the built commit, checked, and only then published,
   # so a half-uploaded release is never visible to users.
   step "Creating draft release $tag on GitHub"
   (( ${#update_assets} == 2 )) || fail "SHA256SUMS and its signature are missing."
-  gh release create "$tag" "$dmg" "$dmg.sha256" "${windows_assets[@]}" "${update_assets[@]}" "${release_flags[@]}" --target "$head_commit" --draft
+  gh release create "$tag" "$dmg" "${windows_packages[@]}" "${update_assets[@]}" "${release_flags[@]}" --target "$head_commit" --draft
   assets="$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')"
-  for expected in "$(basename "$dmg")" "$(basename "$dmg").sha256" "${windows_assets[@]:t}" "${update_assets[@]:t}"; do
+  for expected in "$(basename "$dmg")" "${windows_packages[@]:t}" "${update_assets[@]:t}"; do
     print -r -- "$assets" | grep -qxF "$expected" || fail "Draft $tag is missing $expected; fix it on GitHub before publishing."
   done
   step "Publishing $tag"

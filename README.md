@@ -383,8 +383,8 @@ does not mean the file was changed.
 2. If you want to check that the file is exactly the published one, open
    PowerShell in your Downloads folder and run
    `Get-FileHash .\Lumerist-<version>-windows-x64-setup.exe`. The hash must
-   match the one in the `.sha256` file published next to it (capital letters
-   do not matter).
+   match the file's line in `SHA256SUMS`, published with the release (capital
+   letters do not matter).
 3. Run the installer and click **More info**, then **Run anyway**. Windows
    asks only once for each file.
 
