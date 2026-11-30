@@ -1424,7 +1424,7 @@ test("Open Lumerist falls back to the app name, then explains where to get it", 
     env.executeStatus = function() return 256 end
     falsy(OpenApp.run(), "not found")
     eq(#env.dialogs, 1, "one dialog")
-    contains(env.dialogs[1].message, "github.com/ziago/Lumerist/releases", "download link")
+    contains(env.dialogs[1].text, "github.com/ziago/Lumerist/releases", "download link")
 end)
 
 test("starting with Lightroom opens Lumerist in the background only when needed", function()
@@ -1438,6 +1438,84 @@ test("starting with Lightroom opens Lumerist in the background only when needed"
     contains(command, "pgrep -xq LumeristApp", "skips a running app (no window pops up)")
     contains(command, "open -g -b io.github.ziago.lumerist --args --with-lightroom", "background launch")
     falsy(command:find("show%-window"), "never asks for the window")
+    eq(#env.executed, 1, "nothing else runs when it opened")
+    eq(#env.dialogs, 0, "no dialog")
+end)
+
+-- The Mac app never ran here: `open` fails and it left no settings.
+local function macWithoutApp(everOpened)
+    local env = fresh()
+    env.executeStatus = function(command)
+        if command:find("^defaults read io%.github%.ziago%.lumerist >") then return everOpened and 0 or 256 end
+        if command:find("open %-g %-b") then return 256 end
+        return 0
+    end
+    return env
+end
+
+test("Lightroom's start says the app is missing, after a pause, and the button opens the download page", function()
+    local env = macWithoutApp(false)
+    env.confirmAnswer = "ok"
+    local OpenApp = require "OpenApp"
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(env.executed[2], "defaults read io.github.ziago.lumerist >/dev/null 2>&1", "asks whether it ever ran")
+    eq(env.sleeps[1], OpenApp.noticeDelaySeconds, "waits for Lightroom to open first")
+    eq(#env.dialogs, 1, "one dialog")
+    eq(env.dialogs[1].message, "Lumerist needs its app", "title")
+    contains(env.dialogs[1].info, "on this Mac", "speaks of a Mac")
+    contains(env.dialogs[1].info, "move it to Applications", "Mac steps")
+    contains(env.dialogs[1].info, "https://github.com/ziago/Lumerist/releases/latest", "download page in full")
+    eq(env.dialogs[1].verbs[1], "Download Lumerist", "first button")
+    eq(env.dialogs[1].verbs[3], "Don't Show Again", "third button")
+    local count, args = env.called("openUrlInBrowser")
+    eq(count, 1, "browser opened")
+    eq(args[1], "https://github.com/ziago/Lumerist/releases/latest", "the download page")
+    falsy(env.prefs.appMissingNoticeOff, "the note stays on")
+end)
+
+test("Not Now keeps the note for the next start; Don't Show Again turns it off", function()
+    local env = macWithoutApp(false)
+    env.confirmAnswer = "cancel"
+    local OpenApp = require "OpenApp"
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(#env.dialogs, 1, "shown")
+    eq(env.called("openUrlInBrowser"), 0, "no browser")
+    falsy(env.prefs.appMissingNoticeOff, "still on")
+
+    env.confirmAnswer = "other"
+    OpenApp.launchWithLightroom()
+    env.tasks[2]()
+    eq(#env.dialogs, 2, "shown again at the next start")
+    eq(env.prefs.appMissingNoticeOff, true, "turned off")
+
+    env.sleeps = {}
+    OpenApp.launchWithLightroom()
+    env.tasks[3]()
+    eq(#env.dialogs, 2, "not shown any more")
+    eq(#env.sleeps, 0, "and nothing waits for it")
+end)
+
+test("an app that ran here once and was removed leaves Lightroom's start quiet", function()
+    local env = macWithoutApp(true)
+    local OpenApp = require "OpenApp"
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(#env.dialogs, 0, "no dialog")
+    eq(#env.sleeps, 0, "no pause")
+end)
+
+test("Open Lumerist without the app offers the download page", function()
+    local env = fresh()
+    env.executeStatus = function() return 256 end
+    env.confirmAnswer = "ok"
+    local OpenApp = require "OpenApp"
+    falsy(OpenApp.run(), "not found")
+    eq(env.dialogs[1].message, "The Lumerist app was not found on this Mac.", "message")
+    eq(env.dialogs[1].verbs[1], "Download Lumerist", "button")
+    eq(env.dialogs[1].verbs[3], nil, "no Don't Show Again: the user asked for the app")
+    eq(env.called("openUrlInBrowser"), 1, "browser opened")
 end)
 
 -- Windows: the app writes %APPDATA%\Lumerist\plugin-link.json; the plug-in
@@ -1478,8 +1556,8 @@ test("Windows: without the link file Open Lumerist explains where to get the app
     falsy(OpenApp.run(), "not found")
     eq(#env.executed, 0, "nothing executed")
     eq(#env.dialogs, 1, "one dialog")
-    contains(env.dialogs[1].message, "on this PC", "speaks of a PC")
-    contains(env.dialogs[1].message, "github.com/ziago/Lumerist/releases", "download link")
+    contains(env.dialogs[1].text, "on this PC", "speaks of a PC")
+    contains(env.dialogs[1].text, "github.com/ziago/Lumerist/releases", "download link")
 end)
 
 test("Windows: starting with Lightroom follows the app's setting", function()
@@ -1513,7 +1591,91 @@ test("Windows: after the app is uninstalled, Lightroom starts quietly", function
     falsy(OpenApp.run(), "not opened")
     eq(#env.executed, 0, "still nothing started")
     eq(#env.dialogs, 1, "one dialog")
-    contains(env.dialogs[1].message, "github.com/ziago/Lumerist/releases", "download link")
+    contains(env.dialogs[1].text, "github.com/ziago/Lumerist/releases", "download link")
+end)
+
+test("Windows: Lightroom's start says the app is missing when it was never installed", function()
+    local env = onWindows(nil)
+    env.files[WINDOWS_EXE] = nil
+    env.confirmAnswer = "other"
+    local OpenApp = require "OpenApp"
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(#env.executed, 0, "nothing started")
+    eq(#env.dialogs, 1, "one dialog")
+    contains(env.dialogs[1].info, "on this PC", "speaks of a PC")
+    contains(env.dialogs[1].info, "install it and open it once", "Windows steps")
+    eq(env.prefs.appMissingNoticeOff, true, "Don't Show Again remembered")
+end)
+
+test("Windows: an app installed but never opened is started from the installer's folder", function()
+    -- No plugin-link.json yet: the installer's "Open Lumerist" box was unticked.
+    local env = onWindows(nil, { appData = "C:\\Users\\Test\\AppData\\Roaming", home = "C:\\Users\\Test" })
+    local OpenApp = require "OpenApp"
+    eq(OpenApp.defaultWindowsExe(), WINDOWS_EXE, "found under home\\AppData\\Local\\Programs")
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(env.executed[1], '"start "" "' .. WINDOWS_EXE .. '" --with-lightroom"', "started in the background")
+    eq(#env.dialogs, 0, "no dialog")
+
+    env.executed = {}
+    truthy(OpenApp.run(), "the menu opens it too")
+    eq(env.executed[1], '"start "" "' .. WINDOWS_EXE .. '" --show-window"', "with its window")
+
+    env.files[WINDOWS_EXE] = nil
+    eq(OpenApp.defaultWindowsExe(), nil, "not there: nil")
+end)
+
+test("Windows: an odd folder name is never started, and never called missing", function()
+    local env = onWindows(nil, { appData = "C:\\Users\\Test\\AppData\\Roaming", home = "C:\\Users\\50%\\Test" })
+    env.files["C:\\Users\\50%\\Test\\AppData\\Local\\Programs\\Lumerist\\Lumerist.exe"] = ""
+    local OpenApp = require "OpenApp"
+    local exe, why = OpenApp.defaultWindowsExe()
+    eq(exe, nil, "a % would reach cmd.exe")
+    eq(why, "odd", "installed, on an odd path")
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(#env.executed, 0, "nothing started")
+    eq(#env.dialogs, 0, "the app is there: no note")
+    falsy(OpenApp.isPlainWindowsExe("C:\\Programs\\Other.exe"), "only Lumerist.exe")
+    truthy(OpenApp.isPlainWindowsExe(WINDOWS_EXE), "the installer's path")
+end)
+
+test("Windows: a link to a removed copy still starts the installed app", function()
+    -- The link names an old portable copy; the installer's copy was never opened.
+    local env = onWindows(linkJSON("C:\\Tools\\Lumerist\\Lumerist.exe", true),
+        { appData = "C:\\Users\\Test\\AppData\\Roaming", home = "C:\\Users\\Test" })
+    local OpenApp = require "OpenApp"
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(env.executed[1], '"start "" "' .. WINDOWS_EXE .. '" --with-lightroom"', "the installer's copy")
+    eq(#env.dialogs, 0, "no dialog")
+end)
+
+test("Windows: %LOCALAPPDATA% locates the installer's folder", function()
+    local realGetenv = os.getenv
+    os.getenv = function(name)
+        if name == "LOCALAPPDATA" then return "C:\\Users\\Test\\AppData\\Local" end
+        if name == "APPDATA" then return nil end
+        return realGetenv(name)
+    end
+    local ok, failure = pcall(function()
+        onWindows(nil) -- no home folder from Lightroom: only the environment
+        local OpenApp = require "OpenApp"
+        eq(OpenApp.defaultWindowsExe(), WINDOWS_EXE, "from the environment")
+    end)
+    os.getenv = realGetenv
+    if not ok then error(failure, 0) end
+end)
+
+test("without plug-in preferences there is no Don't Show Again to ignore", function()
+    local env = macWithoutApp(false)
+    env.prefsError = "prefs unavailable"
+    local OpenApp = require "OpenApp"
+    OpenApp.launchWithLightroom()
+    env.tasks[1]()
+    eq(#env.dialogs, 1, "still told")
+    eq(env.dialogs[1].verbs[3], nil, "two buttons only")
 end)
 
 test("Windows: the link file is found when Lightroom's appData is its own folder", function()

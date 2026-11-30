@@ -4,6 +4,22 @@ All notable changes to Lumerist are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- When the Lightroom plug-in is installed but the Lumerist app is not,
+  Lightroom's start now says so, a few seconds in, with a **Download
+  Lumerist** button. **Not Now** asks again at the next start, **Don't Show
+  Again** stops asking. Nothing changes for someone who removed the app on
+  purpose: Lightroom starts quietly, as before.
+- *File → Plug-in Extras → Open Lumerist* without the app has the same
+  **Download Lumerist** button.
+
+### Fixed
+- Windows: when the app was installed but never opened (the installer's
+  "Open Lumerist" box unticked), the plug-in now starts it with Lightroom
+  instead of waiting for the first manual start.
+
 ## [0.9.3] — 0.9.2's Import keys, keyboard layouts and one-click updates, plus a tidier update on the Mac
 
 ### Highlights
@@ -276,6 +292,7 @@ Lumerist is made by the creator of [Galerist](https://galerist.photo/c/lk-releas
 online galleries where photographers and videographers deliver their work to
 clients.
 
+[Unreleased]: https://github.com/ziago/Lumerist/compare/v0.9.3...HEAD
 [0.9.3]: https://github.com/ziago/Lumerist/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/ziago/Lumerist/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/ziago/Lumerist/compare/v0.9.0...v0.9.1

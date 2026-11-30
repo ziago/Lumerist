@@ -60,6 +60,7 @@ One plug-in serves both systems; the few differences sit behind Lightroom's
 | ~130 catalog parameters incl. hue wrap, choice stepping, Crop zoom, `local_*` | done / verify names in Lightroom | done (same plug-in) / verify |
 | One history step per gesture (`startTracking`/`stopTracking`) | verify | verify |
 | Open Lumerist (File > Plug-in Extras) and start it with Lightroom: `open` and the app's setting on macOS; on Windows the path and setting the app writes to `%APPDATA%\Lumerist\plugin-link.json` | done | plug-in done / app verify |
+| App never installed: at Lightroom's start the plug-in says so (Download Lumerist / Not Now / Don't Show Again, in plug-in prefs); quiet when the app ran once and was removed (settings on macOS, link file on Windows); on Windows an app installed but never opened is started from `%LOCALAPPDATA%\Programs\Lumerist` | done / verify in Lightroom | done / verify in Lightroom |
 
 ## Installation and distribution
 

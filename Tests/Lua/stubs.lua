@@ -237,6 +237,17 @@ function Stubs.new()
             message = function(title, message, style)
                 env.dialogs[#env.dialogs + 1] = { title = title, message = message, style = style }
             end,
+            -- Answers env.confirmAnswer: "ok" (first button), "cancel" or "other" (third).
+            confirm = function(message, info, actionVerb, cancelVerb, otherVerb)
+                env.dialogs[#env.dialogs + 1] = {
+                    message = message, info = info, text = message .. "\n" .. (info or ""),
+                    verbs = { actionVerb, cancelVerb, otherVerb },
+                }
+                return env.confirmAnswer or "cancel"
+            end,
+        },
+        LrHttp = {
+            openUrlInBrowser = function(url) record("openUrlInBrowser", url) end,
         },
         -- Plug-in preferences: the only state Lightroom shares between the
         -- plug-in's script environments.

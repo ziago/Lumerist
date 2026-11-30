@@ -6,8 +6,76 @@ local LrDialogs = import "LrDialogs"
 
 local OpenApp = {}
 
--- Named in the dialog shown when the app cannot be found.
-OpenApp.downloadPage = "https://github.com/ziago/Lumerist/releases"
+-- Named in the dialogs shown when the app cannot be found, and opened by
+-- their "Download Lumerist" button.
+OpenApp.downloadPage = "https://github.com/ziago/Lumerist/releases/latest"
+
+-- The app is missing ------------------------------------------------------------
+-- The plug-in does nothing on its own. Someone who installed only the plug-in
+-- (by hand, or from a listing that names the app in small print) would see
+-- nothing at all, so Lightroom's start says so, until the app is found or the
+-- note is turned off. An app that was installed once and then removed leaves
+-- its settings behind: then Lightroom starts quietly, as it always did.
+
+-- Lightroom is still opening its catalog right after the plug-in starts.
+OpenApp.noticeDelaySeconds = 5
+-- Plug-in preference set by "Don't Show Again".
+OpenApp.noticeOffKey = "appMissingNoticeOff"
+
+local function computerName()
+    return WIN_ENV and "PC" or "Mac"
+end
+
+--- What to do to get the app, with the download page in full (it is also
+--- the fallback when the browser does not open).
+function OpenApp.installSteps()
+    local place = WIN_ENV and "install it" or "move it to Applications"
+    return "Download it from " .. OpenApp.downloadPage .. ", " .. place .. " and open it once."
+end
+
+local function openDownloadPage()
+    import("LrHttp").openUrlInBrowser(OpenApp.downloadPage)
+end
+
+local function pluginPrefs()
+    local ok, prefs = pcall(function() return import("LrPrefs").prefsForPlugin() end)
+    if ok then return prefs end
+    return nil
+end
+
+--- Shown when Open Lumerist (the menu) cannot find the app.
+function OpenApp.explainMissingApp()
+    local choice = LrDialogs.confirm(
+        "The Lumerist app was not found on this " .. computerName() .. ".",
+        "The plug-in works only together with the free Lumerist app. " .. OpenApp.installSteps(),
+        "Download Lumerist",
+        "Cancel"
+    )
+    if choice == "ok" then openDownloadPage() end
+end
+
+--- Shown once per Lightroom start while the app was never installed. Must
+--- run inside a task (it waits for Lightroom to finish opening).
+function OpenApp.noticeMissingApp()
+    local prefs = pluginPrefs()
+    if prefs and prefs[OpenApp.noticeOffKey] then return end
+    LrTasks.sleep(OpenApp.noticeDelaySeconds)
+    local choice = LrDialogs.confirm(
+        "Lumerist needs its app",
+        "The Lumerist plug-in is installed, but the free Lumerist app was not found on this " .. computerName() ..
+            ". The plug-in works only together with it. " .. OpenApp.installSteps() ..
+            " Lumerist then connects to Lightroom by itself.",
+        "Download Lumerist",
+        "Not Now",
+        -- Offered only when it can be remembered.
+        prefs and "Don't Show Again" or nil
+    )
+    if choice == "ok" then
+        openDownloadPage()
+    elseif choice == "other" and prefs then
+        prefs[OpenApp.noticeOffKey] = true
+    end
+end
 
 -- Windows ---------------------------------------------------------------------
 -- The Windows app writes %APPDATA%\Lumerist\plugin-link.json every time it
@@ -61,16 +129,38 @@ function OpenApp.readWindowsLink()
     if not path then return nil, "missing" end
     local ok, link = pcall(require("Json").decode, LrFileUtils.readFile(path))
     if not ok or type(link) ~= "table" or type(link.exe) ~= "string" then return nil, "unreadable" end
-    -- A plain absolute path to Lumerist.exe, with nothing cmd.exe would read
-    -- as quoting, variables or escapes.
     local exe = link.exe
-    if not exe:match("^%a:\\") or exe:find('[%c"%%^]') or not exe:lower():match("\\lumerist%.exe$") then
-        return nil, "invalid"
-    end
+    if not OpenApp.isPlainWindowsExe(exe) then return nil, "invalid" end
     -- Uninstalling the app leaves this file behind: `start` on a missing exe
     -- would show a Windows error each time Lightroom starts.
     if LrFileUtils.exists(exe) ~= "file" then return nil, "gone" end
     return { exe = exe, openWithLightroom = link.openWithLightroom ~= false }
+end
+
+--- A plain absolute path to Lumerist.exe, with nothing cmd.exe would read as
+--- quoting, variables or escapes.
+function OpenApp.isPlainWindowsExe(exe)
+    return type(exe) == "string" and exe:match("^%a:\\") ~= nil and not exe:find('[%c"%%^]')
+        and exe:lower():match("\\lumerist%.exe$") ~= nil
+end
+
+--- Lumerist.exe in the installer's folder (%LOCALAPPDATA%\Programs\Lumerist,
+--- which cannot be changed). It finds an app that was installed but never
+--- opened, so has not written plugin-link.json yet. Returns the path, or nil
+--- and "missing" (not there) or "odd" (there, but on a path cmd.exe would
+--- misread: it cannot be started, yet the app is installed).
+function OpenApp.defaultWindowsExe()
+    local LrPathUtils = import "LrPathUtils"
+    local hasEnvironment, localAppData = pcall(function() return os.getenv("LOCALAPPDATA") end)
+    if not hasEnvironment or type(localAppData) ~= "string" or localAppData == "" then
+        local home = LrPathUtils.getStandardFilePath("home")
+        if type(home) ~= "string" or home == "" then return nil, "missing" end
+        localAppData = LrPathUtils.child(LrPathUtils.child(home, "AppData"), "Local")
+    end
+    local exe = LrPathUtils.child(LrPathUtils.child(LrPathUtils.child(localAppData, "Programs"), "Lumerist"), "Lumerist.exe")
+    if import("LrFileUtils").exists(exe) ~= "file" then return nil, "missing" end
+    if not OpenApp.isPlainWindowsExe(exe) then return nil, "odd" end
+    return exe
 end
 
 --- `start` returns at once (LrTasks.execute waits for the command), and
@@ -82,24 +172,34 @@ end
 
 function OpenApp.launchWithLightroomOnWindows()
     LrTasks.startAsyncTask(function()
-        local link = OpenApp.readWindowsLink()
-        if link and link.openWithLightroom then
-            LrTasks.execute(OpenApp.windowsCommand(link.exe, "--with-lightroom"))
+        local link, reason = OpenApp.readWindowsLink()
+        if link then
+            if link.openWithLightroom then
+                LrTasks.execute(OpenApp.windowsCommand(link.exe, "--with-lightroom"))
+            end
+            return
         end
+        -- No usable link file: the installer's folder may still hold the app
+        -- (never opened, or the link names an old portable copy).
+        local exe, absent = OpenApp.defaultWindowsExe()
+        if exe then
+            LrTasks.execute(OpenApp.windowsCommand(exe, "--with-lightroom"))
+            return
+        end
+        -- A link file at all (even to a removed program) means the app was
+        -- here once; an exe on an odd path means it still is. Both: quiet.
+        if reason ~= "missing" or absent ~= "missing" then return end
+        OpenApp.noticeMissingApp()
     end)
 end
 
 function OpenApp.runOnWindows()
     local link = OpenApp.readWindowsLink()
-    if link and LrTasks.execute(OpenApp.windowsCommand(link.exe, "--show-window")) == 0 then
+    local exe = link and link.exe or OpenApp.defaultWindowsExe()
+    if exe and LrTasks.execute(OpenApp.windowsCommand(exe, "--show-window")) == 0 then
         return true
     end
-    LrDialogs.message(
-        "Lumerist",
-        "The Lumerist app was not found on this PC. Download it from " .. OpenApp.downloadPage ..
-            ", install it and open it once.",
-        "warning"
-    )
+    OpenApp.explainMissingApp()
     return false
 end
 
@@ -123,10 +223,18 @@ OpenApp.launchCommand =
     " || pgrep -xq LumeristApp" ..
     " || open -g -b " .. OpenApp.bundleIdentifier .. " --args --with-lightroom"
 
+-- Succeeds when the app's settings exist: it ran on this Mac at least once.
+-- They stay behind when the app is deleted.
+OpenApp.everOpenedCommand = "defaults read " .. OpenApp.bundleIdentifier .. " >/dev/null 2>&1"
+
 function OpenApp.launchWithLightroom()
     if WIN_ENV then return OpenApp.launchWithLightroomOnWindows() end
     LrTasks.startAsyncTask(function()
-        LrTasks.execute(OpenApp.launchCommand)
+        if LrTasks.execute(OpenApp.launchCommand) == 0 then return end
+        -- Not opened. An app that ran here before was removed on purpose (or
+        -- sits on a disk that is not connected): Lightroom starts quietly.
+        if LrTasks.execute(OpenApp.everOpenedCommand) == 0 then return end
+        OpenApp.noticeMissingApp()
     end)
 end
 
@@ -138,12 +246,7 @@ function OpenApp.run()
             return true
         end
     end
-    LrDialogs.message(
-        "Lumerist",
-        "The Lumerist app was not found on this Mac. Download it from " .. OpenApp.downloadPage ..
-            ", move it to Applications and open it once.",
-        "warning"
-    )
+    OpenApp.explainMissingApp()
     return false
 end
 
