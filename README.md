@@ -159,8 +159,9 @@ their text.
    which). A portable `.zip` is there too, if you prefer not to install.
 2. **Run the installer.** It installs Lumerist for your user only, with no
    administrator rights, and opens it. The Windows version is **not
-   code-signed yet**, so the first time Windows shows *Windows protected your
-   PC*: click **More info**, then **Run anyway**. The
+   code-signed yet** (see the [code signing policy](#code-signing-policy)),
+   so the first time Windows shows *Windows protected your PC*: click
+   **More info**, then **Run anyway**. The
    [FAQ](#why-does-windows-say-windows-protected-your-pc) explains why, and
    how to check that the file is the genuine one.
 3. **Open Lightroom Classic.** The installer has already put the Lightroom
@@ -293,6 +294,27 @@ already uses, Lumerist says so on its row; it never stops you.
 | Lightroom Classic | 12 or later — developed and tested on 16 |
 | Keyboards | any layout; keys are stored by physical position |
 
+## Code signing policy
+
+Windows releases are signed with free code signing provided by
+[SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/), from the first signed release
+on (until then they are not signed: see the
+[FAQ](#why-does-windows-say-windows-protected-your-pc)). The Mac app is
+signed with Lumerist's Apple Developer ID and notarized by Apple.
+
+- Committers and reviewers: [Ziago](https://github.com/ziago)
+- Approvers: [Ziago](https://github.com/ziago)
+
+Every Windows release is built from this repository by GitHub Actions and is
+signed only after an approver has checked it.
+
+Privacy: this program transfers no information about you to other systems
+unless you ask it to. It goes online only to check GitHub for new versions
+(you can turn this off), to download an update when you press
+**Update now**, and to sign you up for news, only if you choose to. Details
+in [Privacy](#privacy).
+
 ## Privacy
 
 <p align="center">
@@ -373,7 +395,8 @@ with **−**, add it again with **+**, then quit and reopen Lumerist.
 Because the Windows version of Lumerist is **not code-signed yet**. Signing a
 Windows program needs a certificate from a commercial authority; Lumerist is
 free and open source, and will be signed through a free signing programme for
-open-source projects in a later release. Until then Windows' SmartScreen shows
+open-source projects in a later release (see the
+[code signing policy](#code-signing-policy)). Until then Windows' SmartScreen shows
 *Windows protected your PC* and *Unknown publisher* the first time you run the
 installer (or `Lumerist.exe` from the portable zip). This is expected, and it
 does not mean the file was changed.
