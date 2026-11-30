@@ -281,7 +281,9 @@ The update download, only after **Update now**:
   times out after 30 s of silence or 30 minutes in all, and stops at once
   past the size the API declares (at most 300 MiB for an installer);
 - writes into a new folder only the user can read (mode 700, files 0600)
-  in the user's temporary folder, deleted afterwards;
+  in the user's temporary folder, deleted afterwards (at launch, a folder
+  that an interrupted update left behind goes once it is an hour old: the
+  Mac's `MacUpdate.removeOldDownloads`, Windows' `RemoveOldDownloads`);
 - installs nothing unless, in this order: `SHA256SUMS.sig` verifies under a
   key of `Shared/update-public-keys.json` (ECDSA P-256 over the exact bytes
   of `SHA256SUMS`); `SHA256SUMS` is well formed and lists the installer; the

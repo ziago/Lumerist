@@ -106,6 +106,14 @@ private struct MainWindowOpenerRegistration: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Download folders an interrupted update left in the temporary folder.
+        Task.detached(priority: .utility) {
+            let removed = MacUpdate.removeOldDownloads()
+            if removed > 0 { DebugLog.write("Removed \(removed) old update download folder(s)") }
+        }
+    }
+
     /// A Dock click, or "Open Lumerist" in Lightroom while Lumerist
     /// already runs, brings the main window forward (reopening it if closed).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

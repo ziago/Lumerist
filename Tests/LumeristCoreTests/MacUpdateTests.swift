@@ -73,6 +73,31 @@ struct MacUpdateTests {
         #expect(throws: MacUpdateError.self) { _ = try MacUpdate.createPrivateFile("SHA256SUMS", in: folder) }
     }
 
+    @Test func oldDownloadFoldersGoAfterAnHourAndNothingElseDoes() throws {
+        let parent = try scratch()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let left = try MacUpdate.makePrivateFolder(in: parent)
+        try write("sig", to: left.appending(path: "SHA256SUMS.sig"))
+        try FileManager.default.createDirectory(at: left.appending(path: "mount"), withIntermediateDirectories: false)
+        let other = parent.appending(path: "Other-folder")
+        try write("keep", to: other.appending(path: "file"))
+        try write("keep", to: parent.appending(path: "Lumerist-update.file"))
+        let elsewhere = try scratch()
+        defer { try? FileManager.default.removeItem(at: elsewhere) }
+        try write("keep", to: elsewhere.appending(path: "file"))
+        try FileManager.default.createSymbolicLink(at: parent.appending(path: "Lumerist-update.link"), withDestinationURL: elsewhere)
+
+        #expect(MacUpdate.removeOldDownloads(in: parent) == 0)
+        #expect(FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+
+        #expect(MacUpdate.removeOldDownloads(in: parent, now: Date().addingTimeInterval(2 * 60 * 60)) == 1)
+        #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+        for kept in [other.appending(path: "file"), parent.appending(path: "Lumerist-update.file"),
+                     parent.appending(path: "Lumerist-update.link"), elsewhere.appending(path: "file")] {
+            #expect(FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)))
+        }
+    }
+
     @Test func theRequirementsCompile() {
         for requirement in [MacUpdate.appRequirement, MacUpdate.diskImageRequirement] {
             var compiled: SecRequirement?

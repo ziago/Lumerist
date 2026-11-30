@@ -63,11 +63,38 @@ public enum MacUpdate {
 
     // MARK: Private folder
 
+    /// The download folders' names, before `mkdtemp`'s random suffix.
+    static let folderPrefix = "Lumerist-update."
+
+    /// At launch: download folders an interrupted update left behind (a
+    /// finished or failed update removes its own), once they are an hour old,
+    /// as on Windows. Only this user's real folders with that name; one with
+    /// a disk image still mounted in it is left alone. Returns how many went.
+    @discardableResult
+    public static func removeOldDownloads(in parent: URL = URL(fileURLWithPath: NSTemporaryDirectory()),
+                                          now: Date = Date()) -> Int {
+        let parentPath = parent.path(percentEncoded: false) as NSString
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: parentPath as String)) ?? []
+        var removed = 0
+        for name in names where name.hasPrefix(folderPrefix) {
+            // No trailing slash: with one, lstat and removeItem follow a link.
+            let path = parentPath.appendingPathComponent(name)
+            var info = stat()
+            guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR, info.st_uid == getuid() else { continue }
+            let created = Date(timeIntervalSince1970: TimeInterval(info.st_birthtimespec.tv_sec))
+            guard now.timeIntervalSince(created) > 60 * 60 else { continue }
+            var mount = stat()
+            if lstat((path as NSString).appendingPathComponent("mount"), &mount) == 0, mount.st_dev != info.st_dev { continue }
+            if (try? FileManager.default.removeItem(atPath: path)) != nil { removed += 1 }
+        }
+        return removed
+    }
+
     /// A new folder only this user can read (mode 700), in the user's own
     /// temporary folder: `mkdtemp`, then checked (a directory, ours, 700, not
     /// a link).
     public static func makePrivateFolder(in parent: URL = URL(fileURLWithPath: NSTemporaryDirectory())) throws -> URL {
-        var template = Array(parent.appending(path: "Lumerist-update.XXXXXXXX").path(percentEncoded: false).utf8CString)
+        var template = Array(parent.appending(path: folderPrefix + "XXXXXXXX").path(percentEncoded: false).utf8CString)
         guard let made = mkdtemp(&template) else {
             throw MacUpdateError.privateFolder(String(cString: strerror(errno)))
         }
