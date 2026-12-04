@@ -27,6 +27,11 @@
 </p>
 
 <p align="center">
+  <a href="https://www.youtube.com/watch?v=24RuttgOKkY"><img src="docs/images/tour.jpg" alt="Watch the Lumerist tour on YouTube: every feature in three and a half minutes, with narration" width="70%"></a><br>
+  <a href="https://www.youtube.com/watch?v=24RuttgOKkY"><b>Watch the tour on YouTube</b></a>: every feature in 3½ minutes, with the mouse wheel and the trackpad.
+</p>
+
+<p align="center">
   <a href="#install-in-three-steps">Install</a> ·
   <a href="#what-it-does">Features</a> ·
   <a href="#culling-in-the-import-window">Culling</a> ·
